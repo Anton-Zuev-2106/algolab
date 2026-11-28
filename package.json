@@ -1,0 +1,14 @@
+{
+  "name": "algorithm-visualizer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.12.0"
+  },
+  "scripts": {
+    "start": "node server/app.js",
+    "test": "node --test",
+    "admin": "node server/create-admin.js"
+  }
+}

@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {createApplication} from '../server/app.js';
+import {Repository} from '../server/db/repositories.js';
+import {hashPassword} from '../server/auth.js';
+test('HTTP API: статика, учётные записи, изоляция, сеансы, роли и откат',async t=>{
+  const {server,db}=createApplication(':memory:');server.listen(0,'127.0.0.1');await once(server,'listening');
+  const base='http://127.0.0.1:'+server.address().port;
+  t.after(()=>new Promise(resolve=>server.close(()=>{db.close();resolve();})));
+  async function request(path,method='GET',body,cookie,extra={}){const response=await fetch(base+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(cookie?{Cookie:cookie}:{}),...extra},body:body?JSON.stringify(body):undefined});return {status:response.status,data:await response.json(),cookie:response.headers.get('set-cookie')?.split(';')[0]};}
+  assert.equal((await fetch(base+'/')).status,200);assert.equal((await fetch(base+'/main.js')).status,200);assert.equal((await fetch(base+'/server/app.js')).status,404);
+  assert.equal((await request('/api/algorithms')).data.length,4);assert.equal((await request('/api/sessions')).status,401);
+  const a=await request('/api/auth/register','POST',{login:'student_a',password:'testPassword1'});assert.equal(a.status,200);assert.ok(a.cookie);
+  const b=await request('/api/auth/register','POST',{login:'student_b',password:'testPassword2'});assert.equal(b.status,200);
+  assert.equal((await request('/api/auth/login','POST',{login:'student_a',password:'wrongpass'})).status,401);
+  assert.equal((await request('/api/auth/login','POST',{login:'student_a',password:'testPassword1'})).status,200);
+  const dto={title:'Пример',algorithmId:'bubble',version:1,values:[5,2,4,1],target:null,stepIndex:2,delay:500};
+  const saved=await request('/api/sessions','POST',dto,a.cookie);assert.equal(saved.status,201);assert.ok(saved.data.id);
+  const loaded=await request('/api/sessions/'+saved.data.id,'GET',null,a.cookie);assert.deepEqual(loaded.data.values,dto.values);assert.equal(loaded.data.stepIndex,2);
+  assert.equal((await request('/api/sessions/'+saved.data.id,'GET',null,b.cookie)).status,404);
+  assert.equal((await request('/api/sessions','GET',null,a.cookie)).data.length,1);
+  for(const change of [{stepIndex:21001},{stepIndex:999},{version:2},{values:[]},{values:[1000]}])assert.equal((await request('/api/sessions','POST',{...dto,...change},a.cookie)).status,400);
+  assert.equal((await request('/api/sessions','POST',dto,a.cookie,{Origin:'https://example.invalid'})).status,403);
+  assert.equal((await request('/api/admin/algorithms/bubble','PATCH',{name:'Test',description:'Test'},a.cookie)).status,403);
+  const repo=new Repository(db);repo.createUser('admin_test',await hashPassword('adminPassword9'),'admin');
+  const admin=await request('/api/auth/login','POST',{login:'admin_test',password:'adminPassword9'});
+  assert.equal((await request('/api/admin/algorithms/bubble','PATCH',{name:'Пузырёк',description:'Описание для теста'},admin.cookie)).status,200);
+  assert.equal((await request('/api/algorithms')).data.find(a=>a.id==='bubble').name,'Пузырёк');
+  const before=db.prepare('SELECT count(*) AS n FROM DataSet').get().n;
+  assert.throws(()=>repo.saveSession(a.data.user.id,{...dto},[{type:'invalid'}]));
+  assert.equal(db.prepare('SELECT count(*) AS n FROM DataSet').get().n,before);
+  await request('/api/auth/logout','POST',{},a.cookie);assert.equal((await request('/api/sessions','GET',null,a.cookie)).status,401);
+});
