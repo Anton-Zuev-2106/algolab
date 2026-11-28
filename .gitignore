@@ -1,3 +1,10 @@
 data/
 .env
+.env.*
+!.env.example
+node_modules/
+coverage/
+dist/
+*.bundle
+.vscode/*.local.json
 *.log
