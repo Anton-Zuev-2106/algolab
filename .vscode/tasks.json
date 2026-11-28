@@ -1,0 +1,16 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "АлгоЛаб — 30 тестов", "type": "process", "command": "${input:nodePath}",
+      "args": ["--test", "tests/*.test.js"], "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [], "presentation": { "reveal": "always", "clear": true, "panel": "shared" }
+    },
+    {
+      "label": "АлгоЛаб — покрытие", "type": "process", "command": "${input:nodePath}",
+      "args": ["scripts/quality.mjs"], "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": [], "presentation": { "reveal": "always", "clear": true, "panel": "shared" }
+    }
+  ],
+  "inputs": [{ "id": "nodePath", "type": "promptString", "description": "Команда node или полный путь к node.exe", "default": "node" }]
+}
