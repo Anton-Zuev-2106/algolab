@@ -14,7 +14,10 @@ export function parseArray(text) {
   return validateArray(parts.map(Number));
 }
 export function validateTarget(value) {
-  if (value === '' || value === null || value === undefined) throw new Error('Укажите искомое число.');
+  if (value === null || value === undefined || (typeof value === 'string' && !value.trim()))
+    throw new Error('Укажите искомое число.');
+  if (typeof value !== 'number' && typeof value !== 'string')
+    throw new Error('Искомое число должно быть числом или числовой строкой.');
   const number = Number(value);
   if (!Number.isFinite(number) || number < LIMITS.min || number > LIMITS.max) throw new Error('Искомое число должно быть от −999 до 999.');
   return number;
