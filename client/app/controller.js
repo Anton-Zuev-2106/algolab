@@ -52,6 +52,25 @@ export class AppController {
     on('admin-edit','click',()=>{$('admin-name').value=this.selected().name;$('admin-description').value=this.selected().description;$('admin-error').textContent='';$('admin-dialog').showModal();});
     on('admin-form','submit',async e=>{e.preventDefault();try{const id=this.selected().id;await api('/admin/algorithms/'+id,'PATCH',{name:$('admin-name').value,description:$('admin-description').value});Object.assign(this.selected(),{name:$('admin-name').value.trim(),description:$('admin-description').value.trim()});renderTheory(this.selected());const option=$('algorithm').selectedOptions[0];option.textContent=this.selected().name;$('admin-dialog').close();showNotice('Описание в каталоге обновлено.');}catch(err){$('admin-error').textContent=err.message;}});
     this.setMode('sort');this.updateAccount();
-    try{const [catalog,me]=await Promise.all([api('/algorithms'),api('/me')]);for(const a of catalog){const local=this.catalog.find(x=>x.id===a.id);if(local)Object.assign(local,a);}this.user=me.user;this.updateAccount();const selected=$('algorithm').value;fillAlgorithms($('algorithm'),this.catalog.filter(a=>a.category==='sort'));$('algorithm').value=selected;renderTheory(this.selected());}catch{showNotice('Сервер недоступен. Локальная визуализация работает, сохранение временно недоступно.','warning');}
+    try {
+      const [catalog, me] = await Promise.all([api('/algorithms'), api('/me')]);
+      for (const a of catalog) {
+        const local = this.catalog.find(x => x.id === a.id);
+        if (local) Object.assign(local, a);
+      }
+      this.user = me.user;
+      this.updateAccount();
+      // Ответ сервера может прийти после перехода пользователя в другой раздел.
+      if (this.mode === 'sort' || this.mode === 'search') {
+        const selected = $('algorithm').value;
+        const available = this.catalog.filter(a => a.category === this.mode);
+        fillAlgorithms($('algorithm'), available);
+        $('algorithm').value = available.some(a => a.id === selected) ? selected : available[0]?.id;
+        if (this.selected()) renderTheory(this.selected());
+      }
+      if (this.mode === 'sessions') await this.loadSessions();
+    } catch {
+      showNotice('Сервер недоступен. Локальная визуализация работает, сохранение временно недоступно.', 'warning');
+    }
   }
 }
