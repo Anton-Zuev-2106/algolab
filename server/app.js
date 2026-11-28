@@ -12,13 +12,20 @@ export function createApplication(databasePath){
   const headers={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",'Cache-Control':'no-store'};
   const server=createServer(async(req,res)=>{
     try{
-      const url=new URL(req.url,'http://localhost');
+      let url;
+      try { url = new URL(req.url, 'http://localhost'); }
+      catch { throw Object.assign(new Error('Некорректный адрес запроса.'), {status:400}); }
       if(url.pathname.startsWith('/api/')){
         if(!['GET','POST','PATCH'].includes(req.method))throw Object.assign(new Error('Метод не поддерживается.'),{status:405});
         let body={};
         if(req.method!=='GET'){
           const origin=req.headers.origin;
-          if(origin&&new URL(origin).host!==req.headers.host)throw Object.assign(new Error('Запрос с другого сайта запрещён.'),{status:403});
+          if (origin) {
+            let source;
+            try { source = new URL(origin); } catch {}
+            if (!source || !['http:', 'https:'].includes(source.protocol) || source.host !== req.headers.host)
+              throw Object.assign(new Error('Запрос с другого сайта запрещён.'), {status:403});
+          }
           if(!req.headers['content-type']?.startsWith('application/json'))throw Object.assign(new Error('Ожидается JSON.'),{status:415});
           let raw='';for await(const chunk of req){raw+=chunk;if(Buffer.byteLength(raw)>65536)throw Object.assign(new Error('Слишком большой запрос.'),{status:413});}
           try{body=JSON.parse(raw||'{}');if(!body||Array.isArray(body)||typeof body!=='object')throw new Error();}catch{throw Object.assign(new Error('Некорректный JSON.'),{status:400});}
@@ -26,7 +33,10 @@ export function createApplication(databasePath){
         const result=await route(req,url,body);res.writeHead(result.status||200,{...headers,'Content-Type':'application/json; charset=utf-8',...result.headers});res.end(JSON.stringify(result.data));return;
       }
       if(req.method!=='GET'&&req.method!=='HEAD')throw Object.assign(new Error('Метод не поддерживается.'),{status:405});
-      const path=resolve(root,'.'+decodeURIComponent(url.pathname==='/'?'/index.html':url.pathname));
+      let pathname;
+      try { pathname = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname); }
+      catch { throw Object.assign(new Error('Некорректное кодирование адреса.'), {status:400}); }
+      const path=resolve(root,'.'+pathname);
       if(!path.startsWith(root+sep)&&path!==resolve(root,'index.html'))throw Object.assign(new Error('Доступ запрещён.'),{status:403});
       const data=await readFile(path);const type={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml'}[extname(path)]||'application/octet-stream';
       res.writeHead(200,{...headers,'Content-Type':type+'; charset=utf-8'});res.end(req.method==='HEAD'?undefined:data);
